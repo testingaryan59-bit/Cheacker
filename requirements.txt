@@ -1,4 +1,0 @@
-aiogram==3.17.0
-aiohttp>=3.10.0
-uvloop
-orjson
