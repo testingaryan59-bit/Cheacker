@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════╗
-║   PREMIUM AUTO TOKEN BOT  v3.4 (FINAL)       ║
+║   PREMIUM AUTO TOKEN BOT  v3.5 (FINAL)       ║
 ║   SSE Streaming · Multi-Firebase · Bank Only ║
 ║   Owner: 7949539794  |  Admin: 8897775081    ║
 ╚══════════════════════════════════════════════╝
@@ -124,21 +124,30 @@ BANK_SENDERS = {
     "BHIMAP",
 }
 
+# ══════════════════════════════════════════════
+#  BANK KEYWORDS (fallback — INR hata diya)
+# ══════════════════════════════════════════════
 BANK_KW = re.compile(
-    r"(?:debited|credited|balance|₹|INR|Rs\.?\s?\d|a/c|acct|account|"
+    r"(?:debited|credited|balance|₹|Rs\.?\s?\d|a/c|acct|account|"
     r"spent|received|withdrawn|deposited|transaction|txn|upi|imps|neft|rtgs|"
     r"available balance|avail bal|bal\.?\s?rs)",
     re.I,
 )
 
+# ══════════════════════════════════════════════
+#  OTP / PROMO / SCAM REJECT
+# ══════════════════════════════════════════════
 REJECT_KW = re.compile(
     r"(?:otp|one.?time|verification code|promo|cashback|offer|discount|"
     r"login|new login|shipped|delivered|order|bill due|statement|"
-    r"congratulations|prize|free|win|claim)",
+    r"congratulations|prize|free|win|claim|"
+    r"challan|e.?challan|vehicle no|rto|morTH|paynow|traffic notice|"
+    r"red light|jumping|fined|parivahan|vaahan)",
     re.I,
 )
 
 def extract_sender_id(frm: str) -> str:
+    """AD-HDFCBK-S → HDFCBK, VM-SBIINB-T → SBIINB"""
     f = (frm or "").upper().strip()
     if "-" in f:
         parts = f.split("-")
@@ -151,12 +160,21 @@ def is_bank_sms(frm: str, body: str) -> bool:
     if not body:
         return False
     sender = extract_sender_id(frm)
-    if REJECT_KW.search(body.lower()):
+    body_l = body.lower()
+
+    # 1. OTP / promo / scam reject (pehle hi)
+    if REJECT_KW.search(body_l):
         return False
+
+    # 2. Sender ID whitelist → BANK ✅ (primary)
     if sender in BANK_SENDERS:
         return True
-    if BANK_KW.search(body):
+
+    # 3. Fallback: sender DLT header format + bank keyword
+    #    (6-char alphanumeric, NOT a 10-digit number or dotted string)
+    if re.match(r'^[A-Z]{3,6}$', sender) and BANK_KW.search(body):
         return True
+
     return False
 
 # ══════════════════════════════════════════════
@@ -477,33 +495,25 @@ async def check_joined(bot, uid):
         return False
 
 # ══════════════════════════════════════════════
-#  RESOLVE CHAT (FIXED)
+#  RESOLVE CHAT
 # ══════════════════════════════════════════════
 async def resolve_chat(bot, text):
     text = text.strip()
     try:
-        # 1. Numeric ID
         if text.lstrip("-").isdigit():
             c = await bot.get_chat(int(text))
             return c.id, c.title or str(c.id)
-
-        # 2. t.me link
         if "t.me/" in text:
             slug = text.split("t.me/")[-1].split("/")[0]
-            # private invite: +xxx or joinchat/xxx → full link pass karo
             if slug.startswith("+") or slug == "joinchat":
                 c = await bot.get_chat(text)
                 return c.id, c.title or str(c.id)
-            # public username
             c = await bot.get_chat(f"@{slug}")
             return c.id, c.title or str(c.id)
-
-        # 3. @username or plain
         if not text.startswith("@"):
             text = f"@{text}"
         c = await bot.get_chat(text)
         return c.id, c.title or str(c.id)
-
     except Exception as ex:
         log.warning(f"resolve_chat err: {ex}")
         return None, None
@@ -640,22 +650,18 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
         await msg.answer(f"🔒 Join channel first: {FORCE_CH_LINK}")
         return
 
-    # ── FSM: firebase input (BULK) ──
     if st == S.fb_input:
         if text == "❌ Cancel":
             await state.clear()
             await msg.answer("Cancelled.", reply_markup=kb_main(uid, d))
             return
-
         raw_urls = re.findall(r'https?://[\w\-\.]+', text)
         if not raw_urls:
             await msg.answer(
-                "❌ No valid Firebase URL found.\n"
-                "Send URL(s) or tap ❌ Cancel.",
+                "❌ No valid Firebase URL found.\nSend URL(s) or tap ❌ Cancel.",
                 reply_markup=kb_cancel(),
             )
             return
-
         await state.clear()
         urls, seen_local = [], set()
         for u_raw in raw_urls:
@@ -683,7 +689,6 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
             if not devs or u_ in u["firebases"]:
                 invalid.append(u_)
                 continue
-
             u["firebases"].append(u_)
             online = sum(1 for v in devs.values() if _dev_online(v))
             total = len(devs)
@@ -735,13 +740,11 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
             )
         return
 
-    # ── FSM: channel input ──
     if st == S.ch_input:
         if text == "❌ Cancel":
             await state.clear()
             await msg.answer("Cancelled.", reply_markup=kb_main(uid, d))
             return
-
         await state.clear()
         wait = await msg.answer("🔄 Fetching channel info...")
         cid, ctitle = await resolve_chat(bot, text)
@@ -773,7 +776,6 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
         )
         return
 
-    # ── FSM: broadcast target ──
     if st == S.bcast_target:
         if not is_admin(uid, d):
             await state.clear()
@@ -808,8 +810,6 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
         await state.update_data(bcast_target=target)
         await state.set_state(S.broadcast_msg)
         return
-
-    # ════ BUTTONS ════
 
     if text == "🔥 Add Firebase":
         await msg.answer(
@@ -937,7 +937,7 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
             "• SSE Streaming (no polling)\n"
             "• Multi-Firebase bulk add\n"
             "• Bank SMS only (sender ID + body)\n"
-            "• OTP/promo auto reject\n"
+            "• OTP/promo/scam auto reject\n"
             "• Instant channel forward\n\n"
             f"{e(E_ROCKET, '🚀')} Powered by {OWNER_USERNAME}",
             parse_mode="HTML",
@@ -1004,7 +1004,6 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
             await msg.answer("❌ Invalid ID.")
         return
 
-    # ── FALLBACK: unknown button / text ──
     await msg.answer(
         "🤔 Samajh nahi aaya baby.\n\n"
         "Use the buttons below or /help:",
@@ -1038,7 +1037,7 @@ async def main():
     dp = Dispatcher(storage=MemoryStorage())
     dp.include_router(R)
     me = await bot.get_me()
-    log.info(f"✅ @{me.username} — PREMIUM AUTO TOKEN v3.4 STARTED")
+    log.info(f"✅ @{me.username} — PREMIUM AUTO TOKEN v3.5 STARTED")
 
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(health_server())
@@ -1056,9 +1055,9 @@ async def main():
     try:
         await bot.send_message(
             OWNER_ID,
-            f"{e(E_FIRE, '🔥')} <b>AUTO TOKEN BOT v3.4 ONLINE</b>\n"
+            f"{e(E_FIRE, '🔥')} <b>AUTO TOKEN BOT v3.5 ONLINE</b>\n"
             f"@{me.username}\n"
-            f"{e(E_BOLT, '⚡')} SSE · Bank Only · Bulk Add\n"
+            f"{e(E_BOLT, '⚡')} SSE · Bank Only · Scam Filter\n"
             f"{e(E_ROCKET, '🚀')} Powered by {OWNER_USERNAME}",
             parse_mode="HTML",
         )
