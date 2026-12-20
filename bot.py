@@ -40,7 +40,7 @@ log = logging.getLogger("AutoToken")
 # ══════════════════════════════════════════════
 #  CONFIG
 # ══════════════════════════════════════════════
-BOT_TOKEN      = os.getenv("BOT_TOKEN", "8511439874:AAHQj3JmwT4IltCkkHI5W-bahScT0aiBasQ")
+BOT_TOKEN      = os.getenv("BOT_TOKEN", "8955004390:AAFrQcAJmfF1IDIc6YrAhtrhJCKVH5NSabs")
 OWNER_ID       = 7949539794
 ADMIN_ID       = 8897775081
 OWNER_USERNAME = "@Aryan_babu99"
