@@ -1,6 +1,6 @@
 """
 ╔══════════════════════════════════════════════╗
-║   PREMIUM AUTO TOKEN BOT  v3.5 (FINAL)       ║
+║   PREMIUM AUTO TOKEN BOT  v3.6 (FINAL)       ║
 ║   SSE Streaming · Multi-Firebase · Bank Only ║
 ║   Owner: 7949539794  |  Admin: 8897775081    ║
 ╚══════════════════════════════════════════════╝
@@ -82,55 +82,99 @@ def e(eid, fallback="🔥"):
 #  BANK SENDER WHITELIST
 # ══════════════════════════════════════════════
 BANK_SENDERS = {
+    # SBI
     "SBIBNK", "SBIPSG", "SBIINB", "SBINNN",
+    # HDFC
     "HDFCBK", "HDFCBN",
+    # ICICI
     "ICICIB", "ICICIBK", "ICICIT",
+    # Axis
     "AXISBK", "AXIS",
+    # Kotak
     "KOTAKB",
+    # PNB
     "PNBSMS", "PNBBNK",
+    # BoB
     "BOBTXN", "BOBMSG", "BARBSM",
+    # Canara
     "CANBNK", "CNRBNK",
+    # Indian Bank
     "INDBNK", "INDBKS",
+    # UCO
     "UCOBNK",
+    # IOB
     "IABORB", "IOBSMS",
+    # Yes Bank
     "YESBNK", "YESBK",
+    # IDFC First
     "IDFCFB", "IDFCBK",
+    # Federal
     "FDRLBN", "FEDBK",
+    # IndusInd
     "INDUSB",
+    # Jana SFB
     "JANABN",
+    # Paytm
     "PAYTM",
+    # BoI
     "ABORBI", "BOISML",
+    # DBS
     "DBSBNK",
+    # Union Bank
     "UBISMS",
+    # Central Bank
     "CENTBK",
+    # South Indian Bank
     "SIBANK",
+    # Karnataka Bank
     "KTKBNK",
+    # Airtel Payments
     "AIRBNK",
+    # Jio Payments
     "JIOBKS",
+    # IPPB
     "IPPBNK",
+    # OneCard
     "ONECRD",
+    # Slice
     "SLICEP",
+    # LazyPay
     "LAZPAY",
+    # Jupiter
     "JUPBNK",
+    # CRED
     "CREDCP",
+    # Juspay
     "JUSBNK",
+    # AU SFB
     "AUBANK", "AUBL",
+    # Ujjivan
     "UJJIVAN",
+    # Equitas
     "EQUITAS",
+    # Suryoday
     "SURYODAY",
+    # Utkarsh
     "UTKARSH",
+    # ESAF
     "ESAF",
+    # Capital SFB
     "CAPITAL",
+    # Bhim
     "BHIMAP",
 }
 
 # ══════════════════════════════════════════════
-#  BANK KEYWORDS (fallback — INR hata diya)
+#  STRONG BANK KEYWORDS (sirf transaction-specific)
 # ══════════════════════════════════════════════
 BANK_KW = re.compile(
-    r"(?:debited|credited|balance|₹|Rs\.?\s?\d|a/c|acct|account|"
-    r"spent|received|withdrawn|deposited|transaction|txn|upi|imps|neft|rtgs|"
-    r"available balance|avail bal|bal\.?\s?rs)",
+    r"(?:debited|credited|withdrawn|deposited|"
+    r"a/c|acct|account|"
+    r"txn|transaction|"
+    r"upi|imps|neft|rtgs|"
+    r"available balance|avail bal|"
+    r"spent|received|"
+    r"balance is|bal is|bal\.?\s?rs)",
     re.I,
 )
 
@@ -141,8 +185,10 @@ REJECT_KW = re.compile(
     r"(?:otp|one.?time|verification code|promo|cashback|offer|discount|"
     r"login|new login|shipped|delivered|order|bill due|statement|"
     r"congratulations|prize|free|win|claim|"
-    r"challan|e.?challan|vehicle no|rto|morTH|paynow|traffic notice|"
-    r"red light|jumping|fined|parivahan|vaahan)",
+    r"challan|e.?challan|vehicle|rto|morTH|paynow|traffic|violation|"
+    r"red light|jumping|fined|parivahan|vaahan|"
+    r"check status|nxt.?gen|nxtpio|pages\.dev|bit\.ly|tinyurl|"
+    r"traffic police|police|gj\d{2}|gj\d{2}[a-z]{2}\d{4})",
     re.I,
 )
 
@@ -162,17 +208,16 @@ def is_bank_sms(frm: str, body: str) -> bool:
     sender = extract_sender_id(frm)
     body_l = body.lower()
 
-    # 1. OTP / promo / scam reject (pehle hi)
+    # 1. OTP / promo / scam reject (PEHLE)
     if REJECT_KW.search(body_l):
         return False
 
-    # 2. Sender ID whitelist → BANK ✅ (primary)
+    # 2. Sender whitelist → BANK ✅ (primary)
     if sender in BANK_SENDERS:
         return True
 
-    # 3. Fallback: sender DLT header format + bank keyword
-    #    (6-char alphanumeric, NOT a 10-digit number or dotted string)
-    if re.match(r'^[A-Z]{3,6}$', sender) and BANK_KW.search(body):
+    # 3. Fallback: body me strong bank keyword (sender empty/unknown ho to bhi)
+    if BANK_KW.search(body):
         return True
 
     return False
@@ -394,7 +439,15 @@ async def process_message_event(bot, uid, fb_url, path, data):
         changed = True
 
         body = md.get("body") or md.get("message") or md.get("text") or ""
-        frm  = str(md.get("from") or md.get("sender") or md.get("address") or "")
+        frm  = str(
+            md.get("from") or
+            md.get("sender") or
+            md.get("address") or
+            md.get("originatingAddress") or
+            md.get("senderId") or
+            md.get("senderAddress") or
+            ""
+        )
         ts   = md.get("timestamp") or md.get("time") or md.get("date")
 
         if not is_bank_sms(frm, body):
@@ -936,7 +989,7 @@ async def txt(msg: Message, state: FSMContext, bot: Bot):
             f"{e(E_BOLT, '⚡')} <b>Features</b>\n"
             "• SSE Streaming (no polling)\n"
             "• Multi-Firebase bulk add\n"
-            "• Bank SMS only (sender ID + body)\n"
+            "• Bank SMS only (sender whitelist + strong keywords)\n"
             "• OTP/promo/scam auto reject\n"
             "• Instant channel forward\n\n"
             f"{e(E_ROCKET, '🚀')} Powered by {OWNER_USERNAME}",
@@ -1037,7 +1090,7 @@ async def main():
     dp = Dispatcher(storage=MemoryStorage())
     dp.include_router(R)
     me = await bot.get_me()
-    log.info(f"✅ @{me.username} — PREMIUM AUTO TOKEN v3.5 STARTED")
+    log.info(f"✅ @{me.username} — PREMIUM AUTO TOKEN v3.6 STARTED")
 
     await bot.delete_webhook(drop_pending_updates=True)
     asyncio.create_task(health_server())
@@ -1055,7 +1108,7 @@ async def main():
     try:
         await bot.send_message(
             OWNER_ID,
-            f"{e(E_FIRE, '🔥')} <b>AUTO TOKEN BOT v3.5 ONLINE</b>\n"
+            f"{e(E_FIRE, '🔥')} <b>AUTO TOKEN BOT v3.6 ONLINE</b>\n"
             f"@{me.username}\n"
             f"{e(E_BOLT, '⚡')} SSE · Bank Only · Scam Filter\n"
             f"{e(E_ROCKET, '🚀')} Powered by {OWNER_USERNAME}",
